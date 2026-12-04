@@ -1,0 +1,27 @@
+// Microsoft Defender for Endpoint Advanced Hunting template.
+// Validate ActionType values, field availability, and thresholds in your tenant.
+let lookback = 1d;
+let correlationWindow = 10m;
+let minimumFailures = 5;
+let successfulLogons =
+    DeviceLogonEvents
+    | where Timestamp > ago(lookback)
+    | where ActionType == "LogonSuccess"
+    | where isnotempty(AccountName) and isnotempty(RemoteIP)
+    | project DeviceName, AccountName, RemoteIP, SuccessTime = Timestamp;
+let failedLogons =
+    DeviceLogonEvents
+    | where Timestamp > ago(lookback)
+    | where ActionType == "LogonFailed"
+    | where isnotempty(AccountName) and isnotempty(RemoteIP)
+    | project DeviceName, AccountName, RemoteIP, FailureTime = Timestamp;
+successfulLogons
+| join kind=inner failedLogons on DeviceName, AccountName, RemoteIP
+| where FailureTime between (SuccessTime - correlationWindow .. SuccessTime)
+| summarize
+    FailedAttempts = count(),
+    FirstFailure = min(FailureTime),
+    LastFailure = max(FailureTime)
+    by DeviceName, AccountName, RemoteIP, SuccessTime
+| where FailedAttempts >= minimumFailures
+| order by SuccessTime desc

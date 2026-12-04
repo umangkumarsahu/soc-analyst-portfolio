@@ -5,12 +5,13 @@ A small, defensive portfolio project built around common SOC Analyst tasks: revi
 ## What is included
 
 - `triage/`: a Python command-line tool that spots repeated Windows logon failures followed by a successful logon from the same source and account.
-- `detections/`: Sigma-style examples for repeated logon failures and suspicious PowerShell launch options.
+- `detections/`: Sigma-style examples for repeated logon failures and suspicious PowerShell launch options, plus a Microsoft Defender Advanced Hunting query template.
 - `playbooks/account-compromise.md`: an investigation and response checklist, including evidence handling and escalation.
 - `samples/`: synthetic JSON Lines data for the triage tool.
 - `tests/`: standard-library unit tests for the detection logic and input validation.
 
 The thresholds and field mappings are illustrative starting points, not production-ready controls. Validate and tune them against an organisation's telemetry, policies, and false-positive patterns before operational use.
+The Defender query is not run by the local demo and must be checked in the target tenant's Advanced Hunting schema before use.
 
 ## Run locally
 
