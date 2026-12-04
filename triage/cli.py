@@ -5,14 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TextIO
 
-WINDOW = timedelta(minutes=10)
-FAILURE_THRESHOLD = 5
+from triage.engine import DetectionConfig, detect
 
 
 @dataclass(frozen=True)
@@ -21,6 +19,7 @@ class LogonEvent:
     timestamp: datetime
     username: str
     source_ip: str
+    device_name: str | None = None
 
 
 def parse_event(value: object, line_number: int) -> LogonEvent:
@@ -56,7 +55,15 @@ def parse_event(value: object, line_number: int) -> LogonEvent:
     if not isinstance(source_ip, str) or not source_ip.strip():
         raise ValueError(f"line {line_number}: source_ip must be a non-empty string")
 
-    return LogonEvent(event_id, timestamp, username, source_ip)
+    device_name = value.get("device_name")
+    if device_name is not None and (
+        not isinstance(device_name, str) or not device_name.strip()
+    ):
+        raise ValueError(
+            f"line {line_number}: device_name must be a non-empty string when present"
+        )
+
+    return LogonEvent(event_id, timestamp, username, source_ip, device_name)
 
 
 def load_events(stream: TextIO) -> list[LogonEvent]:
@@ -72,49 +79,6 @@ def load_events(stream: TextIO) -> list[LogonEvent]:
     return events
 
 
-def find_suspicious_sequences(events: list[LogonEvent]) -> list[dict[str, object]]:
-    grouped: dict[tuple[str, str], list[LogonEvent]] = defaultdict(list)
-    for event in events:
-        if event.event_id in (4624, 4625):
-            grouped[(event.username, event.source_ip)].append(event)
-
-    findings = []
-    for (username, source_ip), account_events in sorted(grouped.items()):
-        account_events.sort(key=lambda event: event.timestamp)
-        failures: list[LogonEvent] = []
-        for event in account_events:
-            if event.event_id == 4625:
-                failures.append(event)
-                continue
-            if event.event_id != 4624:
-                continue
-
-            recent_failures = [
-                failure
-                for failure in failures
-                if timedelta(0) <= event.timestamp - failure.timestamp <= WINDOW
-            ]
-            if len(recent_failures) >= FAILURE_THRESHOLD:
-                findings.append(
-                    {
-                        "alert": "repeated_failures_then_success",
-                        "failed_attempts": len(recent_failures),
-                        "first_failure": recent_failures[0].timestamp.isoformat(),
-                        "last_failure": recent_failures[-1].timestamp.isoformat(),
-                        "source_ip": source_ip,
-                        "success_time": event.timestamp.isoformat(),
-                        "username": username,
-                    }
-                )
-            failures = [
-                failure
-                for failure in failures
-                if event.timestamp - failure.timestamp <= WINDOW
-            ]
-
-    return findings
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Find repeated Windows logon failures followed by success."
@@ -124,15 +88,53 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="JSON Lines event file (use '-' to read from standard input)",
     )
+    parser.add_argument(
+        "--window-minutes",
+        type=int,
+        default=10,
+        help="correlation window in minutes (default: 10)",
+    )
+    parser.add_argument(
+        "--min-failures",
+        type=int,
+        default=5,
+        help="minimum failures before a success alert (default: 5)",
+    )
+    parser.add_argument(
+        "--min-spray-accounts",
+        type=int,
+        default=5,
+        help="minimum distinct accounts for a spray alert (default: 5)",
+    )
     args = parser.parse_args(argv)
 
     try:
+        config = DetectionConfig(
+            window=timedelta(minutes=args.window_minutes),
+            minimum_failures=args.min_failures,
+            minimum_spray_accounts=args.min_spray_accounts,
+        )
         if str(args.input) == "-":
             events = load_events(sys.stdin)
         else:
             with args.input.open(encoding="utf-8") as stream:
                 events = load_events(stream)
-        report = {"findings": find_suspicious_sequences(events)}
+        findings = detect(events, config)
+        by_alert: dict[str, int] = {}
+        for finding in findings:
+            alert = str(finding["alert"])
+            by_alert[alert] = by_alert.get(alert, 0) + 1
+        report = {
+            "summary": {
+                "events_processed": len(events),
+                "findings_total": len(findings),
+                "findings_by_alert": by_alert,
+                "window_minutes": args.window_minutes,
+                "minimum_failures": args.min_failures,
+                "minimum_spray_accounts": args.min_spray_accounts,
+            },
+            "findings": findings,
+        }
     except (OSError, ValueError) as exc:
         print(f"triage: {exc}", file=sys.stderr)
         return 2
