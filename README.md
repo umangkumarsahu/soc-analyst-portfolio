@@ -9,6 +9,7 @@ A small, defensive portfolio project built around common SOC Analyst tasks: revi
 - `playbooks/account-compromise.md`: an investigation and response checklist, including evidence handling and escalation.
 - `docs/detection-tuning.md`: a safe tuning workflow, validation cases, and limitations of the demo rules.
 - `docs/incident-notes-template.md`: a handoff-ready investigation record template.
+- `.github/workflows/tests.yml`: continuous integration on Python 3.10, 3.12, and 3.13.
 - `samples/`: synthetic JSON Lines data for the triage tool.
 - `tests/`: standard-library unit tests for the detection logic and input validation.
 
