@@ -1,0 +1,25 @@
+title: Repeated Windows Logon Failures From One Source
+id: 48f89b25-2c5a-4aae-8cfe-5f0491fe1001
+status: test
+description: Detects a high number of failed Windows logons for the same account and source in a short period.
+references:
+  - https://learn.microsoft.com/windows/security/threat-protection/auditing/event-4625
+author: SOC Analyst Portfolio Lab
+date: 2026/01/15
+tags:
+  - attack.credential_access
+  - attack.t1110
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4625
+  condition: selection | count() by TargetUserName, IpAddress > 4
+  timeframe: 10m
+falsepositives:
+  - Mistyped passwords during normal sign-in
+  - Misconfigured services or scheduled tasks
+level: medium
+
+# Validate field names and aggregation syntax against the target SIEM before use.

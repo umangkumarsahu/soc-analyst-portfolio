@@ -1,0 +1,31 @@
+title: PowerShell Started With Hidden Or Encoded Options
+id: 9e901129-031c-4c50-9660-f6f8b389d002
+status: test
+description: Flags PowerShell command lines with options that warrant analyst review.
+references:
+  - https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_powershell_exe
+author: SOC Analyst Portfolio Lab
+date: 2026/01/15
+tags:
+  - attack.execution
+  - attack.t1059.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_image:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  selection_options:
+    CommandLine|contains:
+      - ' -EncodedCommand '
+      - ' -enc '
+      - ' -WindowStyle Hidden '
+  condition: selection_image and selection_options
+falsepositives:
+  - Approved administration scripts that use encoded commands
+  - Automation that intentionally runs without a visible window
+level: medium
+
+# This is a review signal, not proof of malicious activity.
